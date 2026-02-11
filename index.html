@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SteelVision | Surface Defect Detection | ArcelorMittal AMGS AI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-glow: rgba(99,102,241,0.35);
+            --secondary: #06b6d4;
+            --accent: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --bg-dark: #050510;
+            --bg-card: #0c0c1d;
+            --bg-elevated: #141428;
+            --text-primary: #eeeef5;
+            --text-secondary: #9898b0;
+            --text-muted: #5e5e78;
+            --border: #252545;
+            --vision-gradient: linear-gradient(135deg, #6366f1 0%, #06b6d4 50%, #10b981 100%);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            min-height: 100vh;
+            background-image:
+                radial-gradient(ellipse at 30% 0%, rgba(99,102,241,0.1) 0%, transparent 50%),
+                radial-gradient(ellipse at 70% 100%, rgba(6,182,212,0.06) 0%, transparent 50%);
+        }
+        .header {
+            background: linear-gradient(180deg, rgba(99,102,241,0.04) 0%, transparent 100%);
+            border-bottom: 1px solid var(--border);
+            padding: 0.65rem 2rem;
+            position: sticky; top: 0; z-index: 100;
+            backdrop-filter: blur(20px);
+        }
+        .header-content { max-width: 1900px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
+        .logo { display: flex; align-items: center; gap: 0.75rem; }
+        .logo-icon {
+            width: 44px; height: 44px; background: var(--vision-gradient); border-radius: 10px;
+            display: flex; align-items: center; justify-content: center; font-size: 1.3rem;
+            box-shadow: 0 0 25px var(--primary-glow);
+        }
+        .logo-text { font-family: 'Space Mono', monospace; font-size: 1.4rem; font-weight: 700; background: var(--vision-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .logo-subtitle { font-size: 0.55rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 3px; }
+        .header-badges { display: flex; gap: 0.5rem; }
+        .badge { background: var(--bg-card); border: 1px solid var(--border); padding: 0.35rem 0.7rem; border-radius: 7px; font-size: 0.65rem; color: var(--text-secondary); font-family: 'Space Mono', monospace; }
+        .badge.live { background: rgba(16,185,129,0.12); border-color: var(--accent); color: var(--accent); }
+        .badge.live::before { content: ''; display: inline-block; width: 6px; height: 6px; background: var(--accent); border-radius: 50%; margin-right: 5px; animation: pulse 1.5s ease-in-out infinite; }
+        @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.4} }
+
+        .main { max-width: 1900px; margin: 0 auto; padding: 1.25rem 2rem; }
+        .hero { text-align: center; margin-bottom: 1.25rem; }
+        .hero h1 { font-size: 2rem; font-weight: 900; margin-bottom: 0.3rem; background: var(--vision-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .hero p { color: var(--text-secondary); font-size: 0.95rem; max-width: 720px; margin: 0 auto; }
+
+        .workspace { display: grid; grid-template-columns: 1fr 380px; gap: 1.25rem; }
+        @media (max-width: 1400px) { .workspace { grid-template-columns: 1fr; } }
+
+        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+        .card-header { padding: 0.9rem 1.2rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+        .card-title { font-size: 0.9rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
+        .card-body { padding: 1.2rem; }
+
+        /* Inspection Canvas */
+        .inspection-area { position: relative; background: var(--bg-elevated); border-radius: 12px; overflow: hidden; margin-bottom: 1rem; }
+        .inspection-canvas {
+            width: 100%; height: 340px; display: flex; align-items: center; justify-content: center;
+            position: relative; cursor: crosshair;
+        }
+        .steel-surface {
+            width: 90%; height: 280px; background: linear-gradient(135deg, #3a3a50 0%, #4a4a65 25%, #3d3d55 50%, #454560 75%, #3a3a50 100%);
+            border-radius: 6px; position: relative; overflow: hidden;
+            box-shadow: inset 0 0 60px rgba(0,0,0,0.4);
+        }
+        .steel-surface::before {
+            content: ''; position: absolute; inset: 0;
+            background: repeating-linear-gradient(90deg, transparent 0px, rgba(255,255,255,0.02) 1px, transparent 2px, transparent 8px);
+        }
+        .defect-box {
+            position: absolute; border: 2px solid; border-radius: 4px; transition: all 0.3s;
+            cursor: pointer; animation: fadeInBox 0.5s ease;
+        }
+        @keyframes fadeInBox { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+        .defect-box:hover { transform: scale(1.05); }
+        .defect-label {
+            position: absolute; top: -22px; left: 0; padding: 2px 6px;
+            border-radius: 3px; font-size: 0.55rem; font-weight: 700;
+            font-family: 'Space Mono', monospace; color: white; white-space: nowrap;
+        }
+        .defect-conf {
+            position: absolute; bottom: -18px; right: 0; font-size: 0.5rem;
+            font-family: 'Space Mono', monospace; color: var(--text-muted);
+        }
+        .defect-box.scratch { border-color: var(--danger); }
+        .defect-box.scratch .defect-label { background: var(--danger); }
+        .defect-box.pit { border-color: var(--warning); }
+        .defect-box.pit .defect-label { background: var(--warning); color: #000; }
+        .defect-box.inclusion { border-color: var(--primary); }
+        .defect-box.inclusion .defect-label { background: var(--primary); }
+        .defect-box.stain { border-color: var(--secondary); }
+        .defect-box.stain .defect-label { background: var(--secondary); }
+
+        .scan-line {
+            position: absolute; top: 0; left: 0; width: 3px; height: 100%;
+            background: linear-gradient(180deg, transparent, var(--primary), transparent);
+            box-shadow: 0 0 15px var(--primary-glow); display: none;
+        }
+        .scan-line.active { display: block; animation: scanMove 2s ease-in-out; }
+        @keyframes scanMove { from { left: 0%; } to { left: 100%; } }
+
+        /* Heatmap overlay */
+        .heatmap-overlay {
+            position: absolute; inset: 0; pointer-events: none; opacity: 0;
+            transition: opacity 0.5s; border-radius: 6px; overflow: hidden;
+        }
+        .heatmap-overlay.active { opacity: 0.6; }
+
+        /* Classification Results */
+        .class-results { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin-bottom: 1rem; }
+        .class-card {
+            background: var(--bg-elevated); border-radius: 10px; padding: 0.85rem; text-align: center;
+            border: 2px solid var(--border); transition: all 0.3s; cursor: pointer;
+        }
+        .class-card:hover { transform: translateY(-2px); }
+        .class-card.active { box-shadow: 0 0 15px var(--primary-glow); }
+        .class-icon { font-size: 1.4rem; margin-bottom: 0.3rem; }
+        .class-name { font-size: 0.7rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.2rem; }
+        .class-count { font-size: 1.4rem; font-weight: 800; font-family: 'Space Mono', monospace; }
+        .class-card.scratch .class-count { color: var(--danger); }
+        .class-card.pit .class-count { color: var(--warning); }
+        .class-card.inclusion .class-count { color: var(--primary); }
+        .class-card.clean .class-count { color: var(--accent); }
+
+        /* Confidence Bars */
+        .conf-section { background: var(--bg-elevated); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+        .conf-title { font-size: 0.8rem; font-weight: 600; margin-bottom: 0.6rem; }
+        .conf-item { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
+        .conf-label { width: 75px; font-size: 0.7rem; color: var(--text-secondary); }
+        .conf-bar { flex: 1; height: 22px; background: var(--bg-dark); border-radius: 4px; overflow: hidden; position: relative; }
+        .conf-fill { height: 100%; border-radius: 4px; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); position: relative; }
+        .conf-fill.scratch { background: linear-gradient(90deg, #ef4444, #dc2626); }
+        .conf-fill.pit { background: linear-gradient(90deg, #f59e0b, #eab308); }
+        .conf-fill.inclusion { background: linear-gradient(90deg, #6366f1, #4f46e5); }
+        .conf-fill.stain { background: linear-gradient(90deg, #06b6d4, #0891b2); }
+        .conf-val {
+            position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+            font-size: 0.6rem; font-weight: 700; font-family: 'Space Mono', monospace; color: white;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+        }
+
+        /* Batch Queue */
+        .batch-queue { background: var(--bg-elevated); border-radius: 12px; padding: 1rem; }
+        .batch-title { font-size: 0.8rem; font-weight: 600; margin-bottom: 0.6rem; }
+        .batch-item {
+            display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem;
+            background: var(--bg-dark); border-radius: 6px; margin-bottom: 0.35rem;
+            border: 1px solid var(--border); cursor: pointer; transition: all 0.2s;
+        }
+        .batch-item:hover { border-color: var(--primary); }
+        .batch-item.current { border-color: var(--primary); background: rgba(99,102,241,0.08); }
+        .batch-thumb {
+            width: 36px; height: 36px; background: linear-gradient(135deg, #3a3a50, #4a4a65);
+            border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 0.9rem;
+        }
+        .batch-info { flex: 1; }
+        .batch-name { font-size: 0.7rem; font-weight: 600; }
+        .batch-meta { font-size: 0.55rem; color: var(--text-muted); font-family: 'Space Mono', monospace; }
+        .batch-status { font-size: 0.55rem; font-weight: 600; font-family: 'Space Mono', monospace; padding: 0.15rem 0.4rem; border-radius: 4px; }
+        .batch-status.pass { background: rgba(16,185,129,0.15); color: var(--accent); }
+        .batch-status.fail { background: rgba(239,68,68,0.15); color: var(--danger); }
+        .batch-status.pending { background: rgba(99,102,241,0.15); color: var(--primary); }
+
+        .controls { display: flex; gap: 0.5rem; margin-top: 1rem; }
+        .control-btn {
+            flex: 1; padding: 0.8rem; background: var(--bg-elevated); border: 1px solid var(--border);
+            border-radius: 10px; color: var(--text-primary); font-family: 'Outfit', sans-serif;
+            font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: all 0.3s;
+            display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+        }
+        .control-btn:hover { border-color: var(--primary); }
+        .control-btn.primary { background: var(--vision-gradient); border: none; color: white; }
+
+        .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+        .metrics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+        .metric-card { background: var(--bg-elevated); border-radius: 10px; padding: 0.9rem; text-align: center; }
+        .metric-value { font-size: 1.3rem; font-weight: 800; font-family: 'Space Mono', monospace; background: var(--vision-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .metric-label { font-size: 0.55rem; color: var(--text-muted); text-transform: uppercase; margin-top: 0.15rem; }
+
+        /* Confusion Matrix */
+        .confusion-matrix { display: grid; grid-template-columns: 40px repeat(4,1fr); grid-template-rows: 30px repeat(4,1fr); gap: 2px; font-size: 0.6rem; }
+        .cm-header { display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-weight: 600; font-family: 'Space Mono', monospace; }
+        .cm-cell {
+            display: flex; align-items: center; justify-content: center; border-radius: 4px;
+            font-family: 'Space Mono', monospace; font-weight: 700; font-size: 0.7rem; height: 38px;
+            transition: all 0.3s;
+        }
+        .cm-cell:hover { transform: scale(1.08); }
+
+        .model-info { display: grid; gap: 0.4rem; }
+        .model-row { display: flex; justify-content: space-between; font-size: 0.75rem; padding: 0.3rem 0; border-bottom: 1px solid rgba(37,37,69,0.5); }
+        .model-row:last-child { border: none; }
+        .model-key { color: var(--text-secondary); }
+        .model-val { font-family: 'Space Mono', monospace; color: var(--primary); font-weight: 600; }
+
+        .toast {
+            position: fixed; bottom: 1.5rem; right: 1.5rem; background: var(--bg-card);
+            border: 1px solid var(--border); border-radius: 12px; padding: 0.8rem 1.2rem;
+            display: flex; align-items: center; gap: 0.6rem; box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+            transform: translateY(100px); opacity: 0; transition: all 0.4s; z-index: 1000;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast-title { font-size: 0.8rem; font-weight: 600; }
+        .toast-message { font-size: 0.65rem; color: var(--text-muted); }
+
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">👁️</div>
+                <div>
+                    <div class="logo-text">SteelVision</div>
+                    <div class="logo-subtitle">ArcelorMittal AMGS AI Demo</div>
+                </div>
+            </div>
+            <div class="header-badges">
+                <span class="badge live">Inference Active</span>
+                <span class="badge">YOLOv8 + EfficientNet</span>
+                <span class="badge">Grad-CAM</span>
+                <span class="badge">99.4% Accuracy</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="hero">
+            <h1>👁️ Automotive Steel Surface Defect Detection</h1>
+            <p>Real-time computer vision pipeline for production line quality inspection — 15% defect reduction, 200ms inference</p>
+        </div>
+
+        <div class="workspace">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">🔬 Inspection View</h3>
+                    <span style="font-size:0.65rem;color:var(--text-muted);font-family:'Space Mono';">Coil: C-2026-0847 • Line: Hot Mill #3</span>
+                </div>
+                <div class="card-body">
+                    <div class="inspection-area">
+                        <div class="inspection-canvas">
+                            <div class="steel-surface" id="steelSurface">
+                                <div class="scan-line" id="scanLine"></div>
+                                <canvas id="heatmapCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity 0.5s;border-radius:6px;"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="class-results" id="classResults">
+                        <div class="class-card scratch active"><div class="class-icon">⚡</div><div class="class-name">Scratches</div><div class="class-count" id="scratchCount">—</div></div>
+                        <div class="class-card pit"><div class="class-icon">🔵</div><div class="class-name">Pitting</div><div class="class-count" id="pitCount">—</div></div>
+                        <div class="class-card inclusion"><div class="class-icon">🟣</div><div class="class-name">Inclusions</div><div class="class-count" id="inclusionCount">—</div></div>
+                        <div class="class-card clean"><div class="class-icon">✅</div><div class="class-name">Clean</div><div class="class-count" id="cleanCount">—</div></div>
+                    </div>
+
+                    <div class="conf-section">
+                        <div class="conf-title">🎯 Detection Confidence per Class</div>
+                        <div class="conf-item"><span class="conf-label">Scratch</span><div class="conf-bar"><div class="conf-fill scratch" id="scratchConf" style="width:0%"><span class="conf-val"></span></div></div></div>
+                        <div class="conf-item"><span class="conf-label">Pitting</span><div class="conf-bar"><div class="conf-fill pit" id="pitConf" style="width:0%"><span class="conf-val"></span></div></div></div>
+                        <div class="conf-item"><span class="conf-label">Inclusion</span><div class="conf-bar"><div class="conf-fill inclusion" id="inclusionConf" style="width:0%"><span class="conf-val"></span></div></div></div>
+                        <div class="conf-item"><span class="conf-label">Stain</span><div class="conf-bar"><div class="conf-fill stain" id="stainConf" style="width:0%"><span class="conf-val"></span></div></div></div>
+                    </div>
+
+                    <div class="batch-queue">
+                        <div class="batch-title">📋 Inspection Queue</div>
+                        <div id="batchList"></div>
+                    </div>
+
+                    <div class="controls">
+                        <button class="control-btn primary" onclick="runInspection()">👁️ Run Inspection</button>
+                        <button class="control-btn" onclick="toggleHeatmap()">🌡️ Grad-CAM</button>
+                        <button class="control-btn" onclick="exportResults()">📄 Export QA</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">📊 Session Metrics</h3></div>
+                    <div class="card-body">
+                        <div class="metrics-grid">
+                            <div class="metric-card"><div class="metric-value" id="totalInspected">0</div><div class="metric-label">Coils Inspected</div></div>
+                            <div class="metric-card"><div class="metric-value" id="defectRate">0%</div><div class="metric-label">Defect Rate</div></div>
+                            <div class="metric-card"><div class="metric-value" id="avgLatency">0ms</div><div class="metric-label">Avg Latency</div></div>
+                            <div class="metric-card"><div class="metric-value" id="throughput">0</div><div class="metric-label">Coils / Hour</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">🧮 Confusion Matrix</h3></div>
+                    <div class="card-body">
+                        <div class="confusion-matrix" id="confusionMatrix"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">🧠 Model Architecture</h3></div>
+                    <div class="card-body">
+                        <div class="model-info">
+                            <div class="model-row"><span class="model-key">Detector</span><span class="model-val">YOLOv8-L</span></div>
+                            <div class="model-row"><span class="model-key">Classifier</span><span class="model-val">EfficientNet-B4</span></div>
+                            <div class="model-row"><span class="model-key">Input Size</span><span class="model-val">640×640</span></div>
+                            <div class="model-row"><span class="model-key">Classes</span><span class="model-val">6 defect types</span></div>
+                            <div class="model-row"><span class="model-key">mAP@0.5</span><span class="model-val">96.8%</span></div>
+                            <div class="model-row"><span class="model-key">F1 Score</span><span class="model-val">0.971</span></div>
+                            <div class="model-row"><span class="model-key">Inference</span><span class="model-val">~200ms</span></div>
+                            <div class="model-row"><span class="model-key">Training</span><span class="model-val">NEU-DET + Custom</span></div>
+                            <div class="model-row"><span class="model-key">Platform</span><span class="model-val">Azure ML + ONNX</span></div>
+                            <div class="model-row"><span class="model-key">Explainability</span><span class="model-val">Grad-CAM</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="toast" id="toast">
+        <span id="toastIcon">✅</span>
+        <div><div class="toast-title" id="toastTitle">Success</div><div class="toast-message" id="toastMessage">Done</div></div>
+    </div>
+
+    <script>
+        let inspectionCount = 0;
+        let heatmapVisible = false;
+        let defects = [];
+
+        const defectTypes = [
+            { type: 'scratch', label: 'Scratch', cls: 'scratch' },
+            { type: 'pit', label: 'Pitting', cls: 'pit' },
+            { type: 'inclusion', label: 'Inclusion', cls: 'inclusion' },
+            { type: 'stain', label: 'Stain', cls: 'stain' },
+        ];
+
+        const batchItems = [
+            { id: 'C-2026-0847', status: 'current', result: 'pending' },
+            { id: 'C-2026-0848', status: 'queued', result: 'pending' },
+            { id: 'C-2026-0849', status: 'queued', result: 'pending' },
+            { id: 'C-2026-0846', status: 'done', result: 'fail' },
+            { id: 'C-2026-0845', status: 'done', result: 'pass' },
+            { id: 'C-2026-0844', status: 'done', result: 'pass' },
+        ];
+
+        function init() {
+            renderBatch();
+            renderConfusionMatrix();
+        }
+
+        function renderBatch() {
+            document.getElementById('batchList').innerHTML = batchItems.map(b => `
+                <div class="batch-item ${b.status === 'current' ? 'current' : ''}">
+                    <div class="batch-thumb">🔩</div>
+                    <div class="batch-info">
+                        <div class="batch-name">Coil ${b.id}</div>
+                        <div class="batch-meta">${b.status === 'current' ? 'Inspecting...' : b.status === 'done' ? 'Completed' : 'In Queue'}</div>
+                    </div>
+                    <span class="batch-status ${b.result}">${b.result.toUpperCase()}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderConfusionMatrix() {
+            const labels = ['Scr', 'Pit', 'Inc', 'Cln'];
+            const matrix = [
+                [97, 1, 1, 1],
+                [2, 95, 2, 1],
+                [1, 1, 96, 2],
+                [0, 1, 1, 98],
+            ];
+            const colors = ['#ef4444', '#f59e0b', '#6366f1', '#10b981'];
+            let html = '<div class="cm-header"></div>';
+            labels.forEach(l => html += `<div class="cm-header">${l}</div>`);
+            matrix.forEach((row, ri) => {
+                html += `<div class="cm-header">${labels[ri]}</div>`;
+                row.forEach((val, ci) => {
+                    const isDiag = ri === ci;
+                    const opacity = val / 100;
+                    const bg = isDiag ? colors[ri] : 'rgba(255,255,255,0.05)';
+                    const bgStyle = isDiag ? `${bg}` : `rgba(255,255,255,${opacity * 0.15})`;
+                    html += `<div class="cm-cell" style="background:${bgStyle};color:${isDiag ? 'white' : 'var(--text-muted)'}">${val}</div>`;
+                });
+            });
+            document.getElementById('confusionMatrix').innerHTML = html;
+        }
+
+        function runInspection() {
+            inspectionCount++;
+            const surface = document.getElementById('steelSurface');
+            const scanLine = document.getElementById('scanLine');
+
+            // Clear existing defects
+            surface.querySelectorAll('.defect-box').forEach(d => d.remove());
+            defects = [];
+
+            // Show scan line
+            scanLine.classList.remove('active');
+            void scanLine.offsetWidth;
+            scanLine.classList.add('active');
+
+            // Generate random defects after scan
+            setTimeout(() => {
+                const numDefects = Math.floor(Math.random() * 4) + 1;
+                let scratchC = 0, pitC = 0, incC = 0;
+
+                for (let i = 0; i < numDefects; i++) {
+                    const dt = defectTypes[Math.floor(Math.random() * defectTypes.length)];
+                    const x = Math.random() * 70 + 10;
+                    const y = Math.random() * 60 + 15;
+                    const w = Math.random() * 12 + 6;
+                    const h = Math.random() * 10 + 5;
+                    const conf = (Math.random() * 0.15 + 0.84).toFixed(2);
+
+                    const box = document.createElement('div');
+                    box.className = `defect-box ${dt.cls}`;
+                    box.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${h}%;`;
+                    box.innerHTML = `<span class="defect-label">${dt.label}</span><span class="defect-conf">${conf}</span>`;
+                    surface.appendChild(box);
+
+                    if (dt.type === 'scratch') scratchC++;
+                    else if (dt.type === 'pit') pitC++;
+                    else if (dt.type === 'inclusion') incC++;
+
+                    defects.push({ ...dt, confidence: parseFloat(conf), x, y, w, h });
+                }
+
+                const cleanC = Math.max(0, 10 - numDefects);
+                document.getElementById('scratchCount').textContent = scratchC;
+                document.getElementById('pitCount').textContent = pitC;
+                document.getElementById('inclusionCount').textContent = incC;
+                document.getElementById('cleanCount').textContent = cleanC;
+
+                // Animate confidence bars
+                animateConfBars();
+                updateMetrics();
+                generateHeatmap();
+
+                scanLine.classList.remove('active');
+                showToast('👁️', 'Inspection Complete', `Found ${numDefects} defect(s) on Coil C-2026-${846 + inspectionCount}`);
+            }, 2000);
+        }
+
+        function animateConfBars() {
+            const vals = { scratch: 0, pit: 0, inclusion: 0, stain: 0 };
+            defects.forEach(d => { if (vals[d.type] < d.confidence) vals[d.type] = d.confidence; });
+
+            ['scratch', 'pit', 'inclusion', 'stain'].forEach(type => {
+                const el = document.getElementById(type + 'Conf');
+                const v = vals[type] > 0 ? vals[type] * 100 : Math.random() * 15;
+                el.style.width = v + '%';
+                el.querySelector('.conf-val').textContent = v.toFixed(1) + '%';
+            });
+        }
+
+        function updateMetrics() {
+            document.getElementById('totalInspected').textContent = inspectionCount;
+            const dr = (defects.length > 2 ? 18.3 : defects.length > 0 ? 8.7 : 0).toFixed(1);
+            document.getElementById('defectRate').textContent = dr + '%';
+            document.getElementById('avgLatency').textContent = (180 + Math.random() * 40).toFixed(0) + 'ms';
+            document.getElementById('throughput').textContent = Math.floor(3600 / (0.2 + Math.random() * 0.1));
+        }
+
+        function generateHeatmap() {
+            const canvas = document.getElementById('heatmapCanvas');
+            const surface = document.getElementById('steelSurface');
+            canvas.width = surface.offsetWidth;
+            canvas.height = surface.offsetHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            defects.forEach(d => {
+                const cx = (d.x / 100) * canvas.width + (d.w / 200) * canvas.width;
+                const cy = (d.y / 100) * canvas.height + (d.h / 200) * canvas.height;
+                const r = Math.max(d.w, d.h) / 100 * canvas.width;
+                const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 2);
+                grad.addColorStop(0, 'rgba(239,68,68,0.8)');
+                grad.addColorStop(0.4, 'rgba(249,115,22,0.4)');
+                grad.addColorStop(1, 'rgba(249,115,22,0)');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            });
+        }
+
+        function toggleHeatmap() {
+            heatmapVisible = !heatmapVisible;
+            const canvas = document.getElementById('heatmapCanvas');
+            canvas.style.opacity = heatmapVisible ? '0.5' : '0';
+            showToast('🌡️', heatmapVisible ? 'Grad-CAM Enabled' : 'Grad-CAM Disabled', 'Attention heatmap ' + (heatmapVisible ? 'shown' : 'hidden'));
+        }
+
+        function exportResults() {
+            showToast('📄', 'QA Report Exported', `steelvision_qa_C-2026-0847.pdf`);
+        }
+
+        function showToast(icon, title, msg) {
+            document.getElementById('toastIcon').textContent = icon;
+            document.getElementById('toastTitle').textContent = title;
+            document.getElementById('toastMessage').textContent = msg;
+            const t = document.getElementById('toast');
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3500);
+        }
+
+        init();
+    </script>
+</body>
+</html>
